@@ -4,7 +4,7 @@ import prisma from "../lib/prisma.js";
 import { Prisma } from "../generated/prisma/client.js";
 
 export const createCategory = async (req: Request, res: Response) => {
-  const { name, description } = req.body;
+  const { name, slug: requestedSlug, description } = req.body;
 
   if (!name || typeof name !== "string" || name.trim() === "") {
     return res.status(400).json({
@@ -13,7 +13,19 @@ export const createCategory = async (req: Request, res: Response) => {
     });
   }
 
-  const slug = slugify(name);
+  if (
+    requestedSlug !== undefined &&
+    (typeof requestedSlug !== "string" || requestedSlug.trim() === "")
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Geçerli bir slug girilmelidir",
+    });
+  }
+
+  const slug = slugify(
+    typeof requestedSlug === "string" ? requestedSlug : name,
+  );
   if (slug.length < 3 || slug.length > 50) {
     return res.status(400).json({
       success: false,
@@ -90,11 +102,13 @@ export const getCategories = async (req: Request, res: Response) => {
 };
 
 export const getCategoryBySlug = async (req: Request, res: Response) => {
-  const slug = req.params.slug as string;
+  const identifier = req.params.slug as string;
 
   try {
-    const category = await prisma.category.findUnique({
-      where: { slug },
+    const category = await prisma.category.findFirst({
+      where: {
+        OR: [{ id: identifier }, { slug: identifier }],
+      },
     });
 
     if (!category) {
@@ -120,7 +134,7 @@ export const getCategoryBySlug = async (req: Request, res: Response) => {
 export const updateCategory = async (req: Request, res: Response) => {
   try {
     const id = req.params.id as string;
-    const { name, description } = req.body;
+    const { name, slug: requestedSlug, description } = req.body;
 
     const category = await prisma.category.findUnique({
       where: { id },
@@ -133,7 +147,11 @@ export const updateCategory = async (req: Request, res: Response) => {
       });
     }
 
-    if (name === undefined && description === undefined) {
+    if (
+      name === undefined &&
+      requestedSlug === undefined &&
+      description === undefined
+    ) {
       return res.status(400).json({
         success: false,
         message: "En az bir değişiklik yapmalısınız",
@@ -161,7 +179,22 @@ export const updateCategory = async (req: Request, res: Response) => {
       });
     }
 
-    const newSlug = typeof name === "string" ? slugify(name) : category.slug;
+    if (
+      requestedSlug !== undefined &&
+      (typeof requestedSlug !== "string" || requestedSlug.trim() === "")
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Geçerli bir slug girilmelidir",
+      });
+    }
+
+    const newSlug =
+      typeof requestedSlug === "string"
+        ? slugify(requestedSlug)
+        : typeof name === "string"
+          ? slugify(name)
+          : category.slug;
 
     if (newSlug.length < 3 || newSlug.length > 50) {
       return res.status(400).json({

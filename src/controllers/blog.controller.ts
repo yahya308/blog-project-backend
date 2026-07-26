@@ -3,8 +3,35 @@ import prisma from "../lib/prisma.js";
 import { slugify } from "../utils/slugify.js";
 import { Prisma } from "../generated/prisma/client.js";
 
+const normalizeOptionalText = (value: unknown) =>
+  typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+
+const findInvalidOptionalTextField = (
+  fields: Record<string, unknown>,
+): string | null => {
+  const invalidField = Object.entries(fields).find(
+    ([, value]) =>
+      value !== undefined && value !== null && typeof value !== "string",
+  );
+
+  return invalidField?.[0] ?? null;
+};
+
 export const createBlog = async (req: Request, res: Response) => {
-  const { title, excerpt, content, coverImage, status, categoryIds } = req.body;
+  const {
+    title,
+    slug: requestedSlug,
+    excerpt,
+    content,
+    coverImage,
+    seoTitle,
+    seoDescription,
+    seoKeywords,
+    authorName,
+    status,
+    publishedAt: requestedPublishedAt,
+    categoryIds,
+  } = req.body;
 
   const authorId = req.user?.id;
 
@@ -47,6 +74,38 @@ export const createBlog = async (req: Request, res: Response) => {
     });
   }
 
+  const invalidTextField = findInvalidOptionalTextField({
+    slug: requestedSlug,
+    excerpt,
+    coverImage,
+    seoTitle,
+    seoDescription,
+    seoKeywords,
+    authorName,
+  });
+
+  if (invalidTextField) {
+    return res.status(400).json({
+      success: false,
+      message: `${invalidTextField} metin olmalidir.`,
+    });
+  }
+
+  let parsedPublishedAt: Date | null = null;
+  if (
+    requestedPublishedAt !== undefined &&
+    requestedPublishedAt !== null &&
+    requestedPublishedAt !== ""
+  ) {
+    parsedPublishedAt = new Date(requestedPublishedAt);
+    if (Number.isNaN(parsedPublishedAt.getTime())) {
+      return res.status(400).json({
+        success: false,
+        message: "Gecersiz yayin tarihi.",
+      });
+    }
+  }
+
   if (status !== undefined && status !== "TASLAK" && status !== "YAYINDA") {
     return res.status(400).json({
       success: false,
@@ -70,8 +129,13 @@ export const createBlog = async (req: Request, res: Response) => {
   const normalizedCategoryIds = Array.isArray(categoryIds) ? categoryIds : [];
   const uniqueCategoryIds = [...new Set(normalizedCategoryIds)];
 
-  const slug = slugify(title);
-  const publishedAt = normalizedStatus === "YAYINDA" ? new Date() : null;
+  const slug = slugify(
+    typeof requestedSlug === "string" && requestedSlug.trim() !== ""
+      ? requestedSlug
+      : title,
+  );
+  const publishedAt =
+    normalizedStatus === "YAYINDA" ? (parsedPublishedAt ?? new Date()) : null;
 
   try {
     const existingCategories = await prisma.category.findMany({
@@ -109,6 +173,10 @@ export const createBlog = async (req: Request, res: Response) => {
           typeof coverImage === "string" && coverImage.trim() !== ""
             ? coverImage.trim()
             : null,
+        seoTitle: normalizeOptionalText(seoTitle),
+        seoDescription: normalizeOptionalText(seoDescription),
+        seoKeywords: normalizeOptionalText(seoKeywords),
+        authorName: normalizeOptionalText(authorName),
         status: normalizedStatus,
         publishedAt,
         authorId,
@@ -299,7 +367,20 @@ export const getAdminBlogById = async (req: Request, res: Response) => {
 export const updateBlog = async (req: Request, res: Response) => {
   const id = req.params.id as string;
 
-  const { title, excerpt, content, coverImage, status, categoryIds } = req.body;
+  const {
+    title,
+    slug: requestedSlug,
+    excerpt,
+    content,
+    coverImage,
+    seoTitle,
+    seoDescription,
+    seoKeywords,
+    authorName,
+    status,
+    publishedAt: requestedPublishedAt,
+    categoryIds,
+  } = req.body;
 
   try {
     const blog = await prisma.blog.findUnique({
@@ -315,10 +396,16 @@ export const updateBlog = async (req: Request, res: Response) => {
 
     if (
       title === undefined &&
+      requestedSlug === undefined &&
       excerpt === undefined &&
       content === undefined &&
       coverImage === undefined &&
+      seoTitle === undefined &&
+      seoDescription === undefined &&
+      seoKeywords === undefined &&
+      authorName === undefined &&
       status === undefined &&
+      requestedPublishedAt === undefined &&
       categoryIds === undefined
     ) {
       return res.status(400).json({
@@ -361,6 +448,37 @@ export const updateBlog = async (req: Request, res: Response) => {
       });
     }
 
+    const invalidTextField = findInvalidOptionalTextField({
+      slug: requestedSlug,
+      excerpt,
+      coverImage,
+      seoTitle,
+      seoDescription,
+      seoKeywords,
+      authorName,
+    });
+
+    if (invalidTextField) {
+      return res.status(400).json({
+        success: false,
+        message: `${invalidTextField} metin olmalidir.`,
+      });
+    }
+
+    let parsedPublishedAt: Date | null | undefined;
+    if (requestedPublishedAt !== undefined && requestedPublishedAt !== null) {
+      if (requestedPublishedAt === "") {
+        parsedPublishedAt = null;
+      } else {
+        parsedPublishedAt = new Date(requestedPublishedAt);
+        if (Number.isNaN(parsedPublishedAt.getTime())) {
+          return res.status(400).json({
+            success: false,
+            message: "Gecersiz yayin tarihi.",
+          });
+        }
+      }
+    }
     if (status !== undefined && status !== "TASLAK" && status !== "YAYINDA") {
       return res.status(400).json({
         success: false,
@@ -384,19 +502,23 @@ export const updateBlog = async (req: Request, res: Response) => {
     const updatedTitle = typeof title === "string" ? title.trim() : blog.title;
 
     const updatedSlug =
-      typeof title === "string" ? slugify(updatedTitle) : blog.slug;
+      typeof requestedSlug === "string" && requestedSlug.trim() !== ""
+        ? slugify(requestedSlug)
+        : typeof title === "string"
+          ? slugify(updatedTitle)
+          : blog.slug;
 
     const updatedStatus =
       status === "TASLAK" || status === "YAYINDA" ? status : blog.status;
 
     let updatedPublishedAt = blog.publishedAt;
 
-    if (blog.status === "TASLAK" && updatedStatus === "YAYINDA") {
-      updatedPublishedAt = new Date();
-    }
-
     if (updatedStatus === "TASLAK") {
       updatedPublishedAt = null;
+    } else if (parsedPublishedAt !== undefined) {
+      updatedPublishedAt = parsedPublishedAt ?? new Date();
+    } else if (!updatedPublishedAt) {
+      updatedPublishedAt = new Date();
     }
 
     const updatedContent =
@@ -459,6 +581,22 @@ export const updateBlog = async (req: Request, res: Response) => {
         content: updatedContent,
         excerpt: updatedExcerpt,
         coverImage: updatedCoverImage,
+        seoTitle:
+          seoTitle === undefined
+            ? blog.seoTitle
+            : normalizeOptionalText(seoTitle),
+        seoDescription:
+          seoDescription === undefined
+            ? blog.seoDescription
+            : normalizeOptionalText(seoDescription),
+        seoKeywords:
+          seoKeywords === undefined
+            ? blog.seoKeywords
+            : normalizeOptionalText(seoKeywords),
+        authorName:
+          authorName === undefined
+            ? blog.authorName
+            : normalizeOptionalText(authorName),
         status: updatedStatus,
         publishedAt: updatedPublishedAt,
         ...(categoryUpdate !== undefined && {
