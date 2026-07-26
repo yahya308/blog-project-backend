@@ -9,10 +9,14 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "tsx watch src/app.ts",
-    "build": "tsc",
     "start": "node dist/src/app.js",
     "typecheck": "tsc --noEmit",
-    "seed": "tsx prisma/seed.ts"
+    "seed": "tsx prisma/seed.ts",
+    "build": "prisma generate && tsc",
+    "migrate:deploy": "prisma migrate deploy"
+  },
+  "engines": {
+    "node": "22.x"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.8.0",
