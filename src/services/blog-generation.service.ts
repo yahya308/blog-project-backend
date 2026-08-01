@@ -76,7 +76,7 @@ export const generateBlogDraftWithAi = async ({
       contentHtml: {
         type: "string",
         description:
-          "Blog yazısının UEditor ile uyumlu HTML içeriği. Markdown kullanma. Ana başlık zaten sayfada gösterileceği için h1 kullanma.",
+          "Blog yazısının UEditor ile uyumlu, semantik ve geçerli HTML içeriği. Markdown veya ters tırnak kullanma. Tüm etiketleri doğru açıp kapat. Kod örneklerini pre ve code içerisinde, HTML karakterlerini escape ederek oluştur. h1 ve harici img etiketi kullanma.",
         minLength: 500,
         maxLength: 60000,
       },
@@ -190,6 +190,36 @@ Kurallar:
 - categoryIds alanında yalnızca yukarıda verilen kategorilerin gerçek ID değerlerini kullan.
 - Konuyla ilgisiz kategorileri seçme.
 - Nuxt hakkında yazarken $fetch ve useFetch davranışlarını birbirine eşitleme. SSR sırasında doğrudan $fetch gelen kullanıcı cookie ve header değerlerini otomatik olarak aktarmaz. Relative URL kullanan useFetch ise useRequestFetch üzerinden izin verilen header ve cookie değerlerini aktarabilir. Harici API isteklerinde gerekli header değerlerinin kontrollü şekilde açıkça iletilmesi gerektiğini belirt.
+
+- Teknik konularda doğruluğu akıcılıktan daha önemli kabul et.
+- Kullanıcının belirttiği teknoloji ve sürüm bilgilerine sadık kal.
+- Kullanıcı sürüm belirtmediyse Nuxt içeriklerini güncel Nuxt 4 davranışlarına göre oluştur; Nuxt 3 ile farklılık varsa açıkça belirt.
+- Nuxt kodlarında production kontrolü için import.meta.prod kullanma. Gerektiğinde !import.meta.dev kullan.
+- Nuxt hakkında yazarken $fetch ve useFetch davranışlarını aynıymış gibi anlatma.
+- SSR sırasında doğrudan kullanılan $fetch, gelen kullanıcının cookie ve request header değerlerini harici API'ye otomatik olarak aktarmaz.
+- Sunucuda relative URL ile kullanılan useFetch, useRequestFetch üzerinden aktarılması güvenli olan cookie ve header değerlerini dahili Nuxt endpoint'ine iletebilir.
+- Tarayıcıdan farklı bir origin üzerindeki backend'e cookie tabanlı istek gönderilirken credentials: 'include', uygun CORS ayarları ve cookie kapsam ayarlarının gerekebileceğini belirt.
+- useRequestHeaders kullanıldığında bütün header değerlerini kontrolsüz aktarma; yalnızca gerekli header değerlerini seç.
+- Route middleware'i gerçek backend yetkilendirmesi gibi gösterme.
+- Route middleware'in sayfa yönlendirmesi ve kullanıcı deneyimi için kullanıldığını; gerçek JWT, session, kullanıcı ve rol doğrulamasının backend endpoint'lerinde yapılması gerektiğini belirt.
+- Cookie'nin veya token'ın yalnızca mevcut olması kullanıcıyı yetkili kabul etmek için yeterli değildir.
+- Kimlik doğrulama token'larını HttpOnly cookie'de saklamayı öner; HttpOnly cookie'nin istemci JavaScript'i tarafından okunamayacağını belirt.
+- HttpOnly auth cookie oluşturma ve silme işlemlerini backend veya server route katmanında göster.
+- SameSite özelliğinin CSRF saldırılarını tamamen engellediğini söyleme; CSRF riskini azaltan savunmalardan biri olduğunu belirt.
+- Kod örnekleri gerçekçi, çalışabilir ve açıklanan mekanizmayla uyumlu olsun.
+- Kod örneklerinde yalnızca üç nokta içeren boş placeholder blokları üretme.
+- Tanımlanmamış yardımcı fonksiyon kullanılıyorsa bunun uygulamaya özel örnek fonksiyon olduğunu açıkça belirt.
+- contentHtml içerisinde Markdown kod çiti veya ters tırnak kullanma.
+- Kodları yalnızca pre ve code etiketleri içerisinde oluştur.
+- Kod içerisindeki HTML karakterlerini güvenli biçimde escape et. Örneğin < karakterini &lt; ve > karakterini &gt; olarak yaz.
+- Üretilen bütün HTML etiketlerini doğru sırada aç ve kapat.
+- Bozuk, yarım veya metne dönüşmüş HTML etiketi üretme. Örneğin blockquote&gt; gibi bozuk ifadeler kullanma.
+- contentHtml içerisinde h1 kullanma; ana başlık uygulama tarafından ayrıca gösterilecek.
+- Başlık hiyerarşisini h2 ve h3 ile mantıklı biçimde kur.
+- Paragrafları doğrudan metin olarak bırakma; p etiketi içerisinde oluştur.
+- Kaynak doğruluğundan emin olunmayan URL, dokümantasyon bağlantısı veya görsel URL'si uydurma.
+- contentHtml içerisinde img etiketi veya harici görsel URL'si üretme. Kapak görseli ayrı Pexels servisi tarafından belirlenecek.
+- SEO başlığı ile yazı başlığının anlamını tutarlı tut; yalnızca anahtar kelime eklemek için başlığı yapay biçimde değiştirme.
     `.trim(),
 
     response_format: {
