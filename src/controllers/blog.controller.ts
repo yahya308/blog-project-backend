@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import prisma from "../lib/prisma.js";
 import { slugify } from "../utils/slugify.js";
 import { Prisma } from "../generated/prisma/client.js";
+import { sanitizeBlogHtml } from "../utils/sanitizeBlogHtml.js";
 
 const normalizeOptionalText = (value: unknown) =>
   typeof value === "string" && value.trim() !== "" ? value.trim() : null;
@@ -50,6 +51,14 @@ export const createBlog = async (req: Request, res: Response) => {
     return res.status(400).json({
       success: false,
       message: "Geçersiz içerik.",
+    });
+  }
+  const sanitizedContent = sanitizeBlogHtml(content);
+
+  if (sanitizedContent.trim() === "") {
+    return res.status(400).json({
+      success: false,
+      message: "İçerik, güvenli HTML temizliğinden sonra boş kaldı.",
     });
   }
 
@@ -164,7 +173,7 @@ export const createBlog = async (req: Request, res: Response) => {
       data: {
         slug,
         title: title.trim(),
-        content: content.trim(),
+        content: sanitizedContent,
         excerpt:
           typeof excerpt === "string" && excerpt.trim() !== ""
             ? excerpt.trim()
@@ -522,7 +531,14 @@ export const updateBlog = async (req: Request, res: Response) => {
     }
 
     const updatedContent =
-      typeof content === "string" ? content.trim() : blog.content;
+      typeof content === "string" ? sanitizeBlogHtml(content) : blog.content;
+
+    if (typeof content === "string" && updatedContent.trim() === "") {
+      return res.status(400).json({
+        success: false,
+        message: "İçerik, güvenli HTML temizliğinden sonra boş kaldı.",
+      });
+    }
 
     const updatedExcerpt =
       excerpt === undefined

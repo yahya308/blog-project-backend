@@ -1,26 +1,16 @@
-export const slugify = (name: string) => {
+export const slugify = (name: string): string => {
   return name
     .trim()
-    .replace(/İ/g, "I")
-    .replace(/Ç/g, "C")
-    .replace(/Ğ/g, "G")
-    .replace(/Ö/g, "O")
-    .replace(/Ş/g, "S")
-    .replace(/Ü/g, "U")
-    .toLowerCase()
-    .replace(/[çğıöşü]/g, (char) => {
-      const map: Record<string, string> = {
-        ç: "c",
-        ğ: "g",
-        ı: "i",
-        ö: "o",
-        ş: "s",
-        ü: "u",
-      };
-
-      return map[char];
-    })
+    .toLocaleLowerCase("tr-TR")
+    .replace(/ı/g, "i")
+    .replace(/ç/g, "c")
+    .replace(/ğ/g, "g")
+    .replace(/ö/g, "o")
+    .replace(/ş/g, "s")
+    .replace(/ü/g, "u")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
+    .replace(/^-+|-+$/g, "");
 };

@@ -162,12 +162,14 @@ async function main() {
     },
   });
 
-  const previousAdmin = await prisma.user.findUnique({
-    where: { email: "admin@example.com" },
+  const previousAdmins = await prisma.user.findMany({
+    where: {
+      id: { not: admin.id },
+    },
     select: { id: true },
   });
 
-  if (previousAdmin && previousAdmin.id !== admin.id) {
+  for (const previousAdmin of previousAdmins) {
     await prisma.blog.updateMany({
       where: { authorId: previousAdmin.id },
       data: {

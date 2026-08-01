@@ -1,4 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
+
 import prisma from "../lib/prisma.js";
 import { verifyToken } from "../utils/jwt.js";
 
@@ -23,6 +24,7 @@ const authenticate = async (
       where: {
         id: payload.userId,
       },
+
       select: {
         id: true,
         name: true,
@@ -39,6 +41,7 @@ const authenticate = async (
     }
 
     req.user = user;
+
     return next();
   } catch {
     return res.status(401).json({
