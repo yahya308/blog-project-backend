@@ -1,37 +1,28 @@
 import { z } from "zod";
 
-/*
- * Pexels API'den kullanacağımız alanların çalışma zamanı şeması.
- *
- * API response'undaki bütün alanları tanımlamıyoruz.
- * Yalnızca uygulamamızın gerçekten ihtiyaç duyduğu alanları alıyoruz.
- */
-const pexelsSearchResponseSchema = z.object({
-  photos: z.array(
-    z.object({
-      id: z.number(),
-
-      url: z.string().url(),
-
-      photographer: z.string().trim().min(1),
-
-      photographer_url: z.string().url(),
-
-      alt: z.string(),
-
-      src: z.object({
-        landscape: z.string().url(),
-      }),
-    }),
-  ),
+const pexelsPageUrl = z.string().url().refine((value) => {
+  const url = new URL(value);
+  return url.protocol === "https:" && ["pexels.com", "www.pexels.com"].includes(url.hostname)
+    && !url.username && !url.password && !url.port;
 });
 
-/*
- * Uygulamanın geri kalanına döndüreceğimiz temiz veri tipi.
- *
- * Pexels'in snake_case alanlarını burada camelCase'e çeviriyoruz.
- */
+const pexelsPhotoSchema = z.object({
+  id: z.number().int().positive(),
+  url: pexelsPageUrl,
+  photographer: z.string().trim().min(1),
+  photographer_url: pexelsPageUrl,
+  alt: z.string(),
+  src: z.object({
+    landscape: z.string().url().refine((value) => {
+      const url = new URL(value);
+      return url.protocol === "https:" && url.hostname === "images.pexels.com"
+        && !url.username && !url.password && !url.port;
+    }),
+  }),
+});
+
 export interface PexelsCoverImage {
+  id: number;
   imageUrl: string;
   alt: string;
   pexelsUrl: string;
@@ -39,87 +30,71 @@ export interface PexelsCoverImage {
   photographerUrl: string;
 }
 
-/*
- * Gemini'nin ürettiği İngilizce arama sorgusunu Pexels'e gönderir.
- *
- * Fotoğraf bulunursa metadata ile beraber döndürür.
- * Sonuç bulunamazsa null döndürür.
- */
-export const findPexelsCoverImage = async (
+const queryStopWords = new Set(["a", "an", "the", "and", "or", "of", "in", "on", "at", "with", "for", "to", "photo", "image", "stock"]);
+
+function searchTerms(value: string): string[] {
+  return [...new Set((value.toLowerCase().match(/[a-z]+/g) || [])
+    .filter((word) => word.length > 2 && !queryStopWords.has(word))
+    .map((word) => word.length > 5 && word.endsWith("ing")
+      ? word.slice(0, -3)
+      : word.length > 4 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word))];
+}
+
+// Compare descriptions instead of blindly taking the first search result.
+// If there is no useful textual match, leave the image empty.
+export function selectPexelsImage(
+  photos: PexelsCoverImage[],
   query: string,
-): Promise<PexelsCoverImage | null> => {
-  const apiKey = process.env.PEXELS_API_KEY;
+  excludedIds: Set<number> = new Set(),
+): PexelsCoverImage | null {
+  const terms = searchTerms(query);
+  if (!terms.length) return null;
 
-  if (!apiKey) {
-    throw new Error("PEXELS_API_KEY environment variable tanımlı değil.");
-  }
+  const ranked = photos
+    .filter((photo) => !excludedIds.has(photo.id))
+    .map((photo, index) => {
+      const description = new Set(searchTerms(photo.alt + " " + new URL(photo.pexelsUrl).pathname));
+      const score = terms.filter((term) => description.has(term)).length;
+      return { photo, score, index };
+    })
+    .filter(({ score }) => score >= Math.ceil(terms.length / 2))
+    .sort((a, b) => b.score - a.score || a.index - b.index);
 
-  const normalizedQuery = query.trim();
+  return ranked[0]?.photo ?? null;
+}
 
-  if (normalizedQuery === "") {
-    throw new Error("Pexels görsel arama sorgusu boş olamaz.");
-  }
+export async function searchPexelsImages(query: string): Promise<PexelsCoverImage[]> {
+  const apiKey = process.env.PEXELS_API_KEY?.trim();
+  if (!apiKey) throw new Error("PEXELS_API_KEY tanımlı değil.");
 
-  /*
-   * URL ve query parametrelerini string birleştirerek değil,
-   * URL API ile güvenli şekilde oluşturuyoruz.
-   */
+  const normalizedQuery = query.trim().slice(0, 120);
+  if (!normalizedQuery) throw new Error("Pexels arama sorgusu boş olamaz.");
+
   const url = new URL("https://api.pexels.com/v1/search");
-
   url.searchParams.set("query", normalizedQuery);
-
   url.searchParams.set("orientation", "landscape");
-
-  url.searchParams.set("per_page", "1");
+  url.searchParams.set("locale", "en-US");
+  url.searchParams.set("per_page", "12");
 
   const response = await fetch(url, {
-    method: "GET",
-
-    headers: {
-      Authorization: apiKey,
-    },
+    headers: { Authorization: apiKey },
+    signal: AbortSignal.timeout(8000),
   });
+  // Do not propagate provider response bodies (or credentials) into logs.
+  if (!response.ok) throw new Error("Pexels isteği başarısız: HTTP " + response.status);
 
-  if (!response.ok) {
-    const errorBody = await response.text();
-
-    throw new Error(
-      `Pexels API isteği başarısız oldu. ` +
-        `HTTP ${response.status}: ${errorBody}`,
-    );
-  }
-
-  /*
-   * Harici API'den gelen veriyi doğrudan güvenilir kabul etmiyoruz.
-   */
-  const responseJson: unknown = await response.json();
-
-  const validationResult = pexelsSearchResponseSchema.safeParse(responseJson);
-
-  if (!validationResult.success) {
-    console.error(
-      "Pexels response validation error:",
-      validationResult.error.flatten(),
-    );
-
-    throw new Error("Pexels beklenen response formatını döndürmedi.");
-  }
-
-  const firstPhoto = validationResult.data.photos[0];
-
-  if (!firstPhoto) {
-    return null;
-  }
-
-  return {
-    imageUrl: firstPhoto.src.landscape,
-
-    alt: firstPhoto.alt.trim() || normalizedQuery,
-
-    pexelsUrl: firstPhoto.url,
-
-    photographer: firstPhoto.photographer,
-
-    photographerUrl: firstPhoto.photographer_url,
-  };
-};
+  const data = z.object({ photos: z.array(z.unknown()) }).parse(await response.json());
+  return data.photos.flatMap((photo) => {
+    const result = pexelsPhotoSchema.safeParse(photo);
+    if (!result.success) return [];
+    const valid = result.data;
+    return [{
+      id: valid.id,
+      imageUrl: valid.src.landscape,
+      alt: valid.alt.trim(),
+      pexelsUrl: valid.url,
+      photographer: valid.photographer,
+      photographerUrl: valid.photographer_url,
+    }];
+  });
+}

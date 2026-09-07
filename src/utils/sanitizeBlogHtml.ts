@@ -38,13 +38,18 @@ const allowedTags = [
   "td",
 ];
 
-export const sanitizeBlogHtml = (html: string): string => {
+export const sanitizeBlogHtml = (
+  html: string,
+  { allowImages = true }: { allowImages?: boolean } = {},
+): string => {
   return sanitizeHtml(html, {
     /*
      * Yalnızca blog içeriğinde ihtiyaç duyduğumuz
      * HTML etiketlerini koruyoruz.
      */
-    allowedTags,
+    allowedTags: allowImages
+      ? allowedTags
+      : allowedTags.filter((tag) => !["img", "figure", "figcaption"].includes(tag)),
 
     /*
      * Her etiket üzerinde hangi attribute'ların
@@ -65,6 +70,14 @@ export const sanitizeBlogHtml = (html: string): string => {
       th: ["colspan", "rowspan"],
 
       td: ["colspan", "rowspan"],
+    },
+
+    // The visual editor drops loading on serialization; restore it on save.
+    transformTags: {
+      img: (tagName, attribs) => ({
+        tagName,
+        attribs: { ...attribs, loading: "lazy" },
+      }),
     },
 
     /*

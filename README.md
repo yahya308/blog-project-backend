@@ -40,6 +40,9 @@ DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DB_NAME
 JWT_SECRET=uzun-ve-guclu-bir-secret
 FRONTEND_URL=http://localhost:3000
 NODE_ENV=development
+GEMINI_API_KEY=google-ai-studio-api-anahtari
+GEMINI_MODEL=gemini-3.6-flash
+PEXELS_API_KEY=pexels-api-anahtari
 ```
 
 | Değişken | Açıklama |
@@ -49,6 +52,21 @@ NODE_ENV=development
 | `JWT_SECRET` | JWT imzalama anahtarı |
 | `FRONTEND_URL` | CORS için frontend origin |
 | `NODE_ENV` | `development` / `production` |
+| `GEMINI_API_KEY` | Blog taslağı üretimi için Gemini anahtarı; yoksa `GOOGLE_API_KEY` kullanılır |
+| `GEMINI_MODEL` | İsteğe bağlı model adı; varsayılan `gemini-3.6-flash` |
+| `PEXELS_API_KEY` | Kapak ve içerik görselleri; yoksa metin taslağı uyarıyla döner |
+
+Coolify'da bu değişkenler backend servisinin çalışma ortamında tanımlanmalıdır. Değişken değişikliğinden sonra backend'i yeniden başlatın veya redeploy edin. Frontend'e API anahtarı eklemeyin.
+
+## AI blog taslakları
+
+`POST /api/blogs/generate` admin oturumu ve 1–6000 karakterlik `prompt` alır. Konuya göre başlık, kısa açıklama, HTML, SEO alanları ve mevcut kategorileri üretir; slug formda oluşturulur. Kısa kişisel notlar uzun teknik makalelere zorlanmaz ve verilmemiş kişisel deneyimlerin eklenmemesi istenir.
+
+Gemini'nin yapılandırılmış JSON çıktısı aynı Zod şemasıyla doğrulanır. Biçim hatasında bir kez yeniden üretim yapılır; kota veya erişim hataları otomatik tekrarlanmaz. Her üretim bağımsızdır ve `store: false` kullanır. API anahtarı ve model adı istek sırasında ortamdan okunur.
+
+Görseller için model URL yerine arama sorguları üretir. Pexels sonuçları açıklama/sorgu eşleşmesine göre seçilir; eşleşmeyen ve tekrar eden fotoğraflar atlanır. Kapak ve en fazla iki içerik görseli, temsili görsel açıklaması ve kaynak bağlantılarıyla eklenir. Bu seçim fotoğraf açıklamasına dayanır, görselin kendisini analiz etmez. Pexels hatasında metin korunur ve `draft.warnings` formda gösterilir.
+
+Regresyon kontrolleri: `npm test`. Harici API çağırmadan şema doğrulamasını, çıktı düzeltmesini, güvenli HTML'yi, görsel seçimini ve Pexels hata durumlarını sınar. Gerçek içerik kalitesi ayrıca staj notu, günlük konu ve teknik istek gibi farklı promptlarla gözden geçirilmelidir.
 
 ## Veritabanı
 
@@ -80,6 +98,7 @@ API varsayılan olarak `http://localhost:5000` adresinde çalışır.
 | `npm run build` | Prisma generate + TypeScript build |
 | `npm start` | Migration deploy + production sunucu |
 | `npm run typecheck` | TypeScript kontrolü |
+| `npm test` | AI taslağı ve görsel regresyon testleri |
 | `npm run seed` | Seed verisi |
 
 ## API özeti
